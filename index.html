@@ -54,6 +54,19 @@ strong{display:block;font-size:25px;margin-bottom:6px}
 .whole{font-size:clamp(66px,20vw,88px)}
 .pieces{display:flex;gap:6px}
 .pieces em{background:#f6eddf;border-radius:10px;width:clamp(40px,13vw,60px);font-size:36px}
+.topic{padding:14px}
+.topic nav{margin-top:12px}
+.topic button{font-size:15px;padding:4px;min-height:48px}
+.gameTitle{text-align:center;margin:22px auto}
+.puzzle{line-height:1.4;font-size:15px}
+.joined{font-size:65px;min-height:1.45em}
+.tiles{display:flex;gap:7px;justify-content:center}
+.tiles button{width:18%;padding:0;box-shadow:0 3px #e4d6bf}
+.tiles button:disabled{opacity:.28;box-shadow:none}
+.tiles em{font-size:40px}
+.example{text-align:center;color:#805637}
+.quiet{background:none;border:none;min-height:44px}
+.vocab{height:clamp(350px,54svh,500px)}
 </style>
 <main>
 <header><svg width="34" height="34" viewBox="-18 -18 36 36" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="-11" y="-11" width="22" height="22" rx="2"/><rect x="-11" y="-11" width="22" height="22" rx="2" transform="rotate(45)"/><path fill="#c68641" stroke="none" d="M0-8Q1-1 8 0Q1 1 0 8Q-1 1-8 0Q-1-1 0-8"/></svg>Арабский с букв
@@ -74,6 +87,12 @@ strong{display:block;font-size:25px;margin-bottom:6px}
 }))
 const groups = ['بتثني','جحخ','دذرز','سش','صض','طظ','عغ','فق']
 const words=[['باب','дверь'],['بيت','дом'],['كتاب','книга'],['قلم','ручка'],['شمس','солнце'],['قمر','луна'],['ماء','вода'],['خبز','хлеб'],['مسجد','мечеть'],['مدرسة','школа']]
+const topics=[
+ ['Первые слова',words],
+ ['Еда и напитки',[['حليب','молоко'],['شاي','чай'],['قهوة','кофе'],['عصير','сок'],['موز','бананы'],['تفاحة','яблоко'],['جبن','сыр'],['سمك','рыба'],['تمر','финики'],['عسل','мёд']]],
+ ['Дом и вещи',[['كرسي','стул'],['طاولة','стол'],['سرير','кровать'],['نافذة','окно'],['مفتاح','ключ'],['مصباح','лампа'],['ساعة','часы'],['مطبخ','кухня'],['غرفة','комната'],['هاتف','телефон']]],
+ ['Природа',[['بحر','море'],['نهر','река'],['جبل','гора'],['شجرة','дерево'],['زهرة','цветок'],['مطر','дождь'],['ثلج','снег'],['رمل','песок'],['نجم','звезда'],['سماء','небо']]]
+]
 </script><script>const app=document.querySelector('#app')
 let lesson=0,pos=0,deck=[],score=0,best=Array(7).fill(0)
 function warn(){document.querySelector('#warning').textContent='Браузер не сохраняет результаты. Они доступны до закрытия страницы.'}
@@ -96,7 +115,8 @@ function load(){
   return {errors:count(s.errors)?s.errors:0,run:count(s.run)?s.run:0,
    due:count(s.due)&&s.due<=total+4?s.due:0}
  })
- return {best,stats,total,days:count(raw.days)?raw.days:0,date:count(raw.date)?raw.date:0}
+ const solved=topics.flatMap(([,items])=>items.map(([s])=>s)).filter(s=>Array.isArray(raw.solved)&&raw.solved.includes(s))
+ return {best,stats,total,solved,days:count(raw.days)?raw.days:0,date:count(raw.date)?raw.date:0}
 }
 let state=load()
 function save(){try{localStorage.setItem(key,JSON.stringify(state))}catch{warn()}}
@@ -152,7 +172,7 @@ function home(){
  app.innerHTML=`<h2>Мой прогресс</h2><div class="panel metrics"><span><strong>${learned}/28</strong>Выучено букв</span><span><strong>${hard().length}</strong>Трудных</span><span><strong>${days}</strong>Дней подряд</span></div>
  ${button('Уроки','list()','primary full')}
  ${button('Повторить трудные · '+hard().length,'review()','full')}
- ${best[6]>=10?button('Первые слова','word(0)','full'):'<button disabled class="full locked">Слова · после 7-го урока</button>'}
+ ${best[6]>=10?button('Слова · 4 раздела','library()','full'):'<button disabled class="full locked">Слова · после 7-го урока</button>'}
  <p class="hint">Пройденный урок даёт 4 выученные буквы. День засчитывается за ответ или просмотр перевода.</p>
  ${hard().length?'<h3>Трудные буквы</h3>'+hard().map(l=>'<div class="row detail">'+ar(l.symbol)+`<b>${l.name}</b><span>Ошибок · ${stat(l).errors}<small>Верно подряд · ${stat(l).run}/3</small></span></div>`).join(''):''}
  ${button('Начать заново','resetProgress()','full reset')}`
@@ -161,16 +181,57 @@ function resetProgress(){
  if(!confirm('Удалить результаты всех уроков, ошибки и серию дней?'))return
  try{localStorage.removeItem('arabic-v1');localStorage.removeItem(key)}catch{warn()}
  best=Array(7).fill(0)
- state={best,total:0,days:0,date:0,stats:letters.map(()=>({errors:0,run:0,due:0}))}
+ state={best,solved:[],total:0,days:0,date:0,stats:letters.map(()=>({errors:0,run:0,due:0}))}
  save();home()
+}
+let topic=0, round, tiles, picked, hint
+function library(){
+ if(best[6]<10)return home()
+ app.innerHTML='<h2>Слова</h2><p>Посмотрите карточки или сразу попробуйте собрать слова из букв.</p>'+topics.map(([title,items],n)=>
+ `<section class="panel topic"><div class="row"><b>${title}</b>Собрано ${items.filter(([s])=>state.solved.includes(s)).length}/10</div>
+ <nav>${button('Карточки','topic='+n+';word(0)')}${button('Собери слово','topic='+n+';puzzle(0)','primary')}</nav></section>`).join('')
+}
+function puzzle(i){
+ if(best[6]<10)return home()
+ round=i
+ const text=topics[topic][1][i][0]
+ tiles=shuffle([...text])
+ if(tiles.join('')===text)tiles.push(tiles.shift())
+ picked=[]
+ hint=false
+ drawPuzzle()
+}
+function pick(j){
+ if(!picked.includes(j))picked.push(j)
+ drawPuzzle()
+}
+function drawPuzzle(){
+ const [title,items]=topics[topic], [text,meaning]=items[round]
+ const attempt=picked.map(j=>tiles[j]).join('')
+ const correct=attempt===text, full=picked.length===tiles.length
+ if(correct){
+  if(!state.solved.includes(text))state.solved.push(text)
+  study()
+ }
+ const feedback=correct?'Верно!':full?'Порядок букв другой. Попробуйте ещё раз.':'Нажимайте буквы по порядку, начиная с правой буквы слова.'
+ app.innerHTML=`<div class="row"><b>${title}</b>${round+1} из 10</div>
+ <h2 class="gameTitle">Собери слово</h2>
+ <div class="panel puzzle ${correct?'correct':full?'wrong':''}"><strong>${meaning}</strong>
+ ${ar(attempt,'joined')}
+ <div class="grid" dir="rtl">${tiles.map((_,k)=>'<i class="'+(k<picked.length?'active':'')+'"></i>').join('')}</div>
+ ${feedback}</div>
+ <div class="tiles" dir="rtl">${tiles.map((c,j)=>'<button '+(picked.includes(j)?'disabled':'')+' onclick="pick('+j+')">'+ar(c)+'</button>').join('')}</div>
+ ${correct?button(round===9?'К разделам':'Следующее слово →',round===9?'library()':'puzzle(round+1)','primary full'):
+ '<nav>'+button(full?'Сначала':'Отменить',full?'picked=[];drawPuzzle()':'picked.pop();drawPuzzle()')+button(hint?'Скрыть':'Подсказка','hint=!hint;drawPuzzle()')+'</nav>'+(hint?ar(text,'example'):'')}
+ ${correct&&round===9?'':button('Все разделы','library()','full quiet')}`
 }
 function word(i,show=false){
  if(best[6]<10)return home()
- const [text,meaning]=words[i]
+ const [text,meaning]=topics[topic][1][i]
  if(show)study()
- app.innerHTML=`<div class="row"><b>Первые слова</b>Слово ${i+1} из 10</div>
+ app.innerHTML=`<div class="row"><b>${topics[topic][0]}</b>Слово ${i+1} из 10</div>
  ${button(ar(text,'whole')+'<span class="pieces" lang="ar" dir="rtl">'+[...text].map(c=>ar(c)).join('')+'</span>'+(show?'<h2>'+meaning+'</h2>':'<span class="hint">Нажмите, чтобы увидеть перевод</span>')+document.querySelector('#sand').innerHTML,'word('+i+','+!show+')','card vocab')}
- <nav><button ${i?'':'disabled'} onclick="word(${i-1})">← Назад</button>${i===9?button('Готово','home()','primary'):button('Далее →','word('+(i+1)+')','primary')}</nav>`
+ <nav><button ${i?'':'disabled'} onclick="word(${i-1})">← Назад</button>${i===9?button('Собери слово','puzzle(0)','primary'):button('Далее →','word('+(i+1)+')','primary')}</nav>${button('Все разделы','library()','full quiet')}`
 }
 let current,last=-1,practice,extra,previous
 function quiz(){
@@ -233,7 +294,7 @@ function advance(){
  const passed=score>=10
  app.innerHTML=`<div class="panel">Урок ${lesson+1}<h1>${score} из 12</h1>${passed?(lesson===6?'Все семь уроков пройдены!':'Урок пройден. Можно идти дальше.'):'Для прохождения нужно 10 верных ответов. Попробуйте ещё раз.'}</div>`+
  (hard().length?button('Повторить трудные','review()','full primary'):'')+
- (passed?button(lesson<6?'Следующий урок →':'Первые слова',lesson<6?'start(lesson+1)':'word(0)','full primary'):'')+button('Повторить тест','quiz()','full')+button('Вернуться к карточкам','start(lesson)','full')
+ (passed?button(lesson<6?'Следующий урок →':'Слова · 4 раздела',lesson<6?'start(lesson+1)':'library()','full primary'):'')+button('Повторить тест','quiz()','full')+button('Вернуться к карточкам','start(lesson)','full')
 }
 home()
 </script></html>
